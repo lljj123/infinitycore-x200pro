@@ -43,9 +43,25 @@ class MainActivity : Activity(), Shizuku.OnRequestPermissionResultListener {
         }
     }
 
+    /**
+     * Shizuku.newProcess is private in Shizuku API 13.x (13.1.5 here),
+     * so call it reflectively. This is the same underlying call the
+     * direct version used; upstream's recommended replacement is
+     * bindUserService, which would be a bigger rewrite.
+     */
+    private fun newShizukuProcess(argv: Array<String>): Process {
+        val method = Shizuku::class.java.getDeclaredMethod(
+            "newProcess",
+            Array<String>::class.java,
+            Array<String>::class.java,
+            String::class.java
+        ).apply { isAccessible = true }
+        return method.invoke(null, argv, null, null) as Process
+    }
+
     /** Run one shell command via Shizuku, return combined output. */
     private fun sh(cmd: String): String {
-        val p = Shizuku.newProcess(arrayOf("sh", "-c", cmd), null, null)
+        val p = newShizukuProcess(arrayOf("sh", "-c", cmd))
         val out = p.inputStream.bufferedReader().readText()
         val err = try { p.errorStream.bufferedReader().readText() } catch (_: Exception) { "" }
         p.waitFor()
@@ -68,7 +84,7 @@ class MainActivity : Activity(), Shizuku.OnRequestPermissionResultListener {
     private fun stageBinary() {
         if (!ready()) return
         try {
-            val p = Shizuku.newProcess(arrayOf("sh", "-c", "cat > $BIN && chmod 755 $BIN"), null, null)
+            val p = newShizukuProcess(arrayOf("sh", "-c", "cat > $BIN && chmod 755 $BIN"))
             assets.open("ic98260").use { inp -> inp.copyTo(p.outputStream, 1 shl 16) }
             p.outputStream.close()
             p.waitFor()
@@ -106,7 +122,7 @@ class MainActivity : Activity(), Shizuku.OnRequestPermissionResultListener {
         if (proc != null) { log("[!] a run is already active"); return }
         try {
             log("[*] firing — one attempt per boot; park/panic = reboot, never re-run")
-            val p = Shizuku.newProcess(arrayOf(BIN, "shell"), null, null)
+            val p = newShizukuProcess(arrayOf(BIN, "shell"))
             proc = p
             Thread {
                 p.inputStream.bufferedReader().forEachLine { log(it) }
